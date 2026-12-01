@@ -130,7 +130,7 @@ If you get a black or empty capture, or the permission alert keeps coming back, 
 ```bash
 swift build
 swift test
-bash -n restart.sh uninstall.sh
+for f in restart.sh uninstall.sh; do bash -n "$f"; done
 bash restart.sh
 ```
 

@@ -29,7 +29,7 @@ Snap It is a native macOS 14+ menu bar app for screenshots and quick annotation,
 ```bash
 swift build
 swift test
-bash -n restart.sh uninstall.sh
+for f in restart.sh uninstall.sh; do bash -n "$f"; done
 bash restart.sh
 tail -f ~/Library/Logs/snap-it.log
 ```
