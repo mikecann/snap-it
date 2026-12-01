@@ -143,6 +143,21 @@ final class RenderTests: XCTestCase {
         XCTAssertTrue(moved[101, 1] == moved[104, 4])
     }
 
+    /// Opened files can be grayscale (optimised PNGs) or CMYK (print JPEGs). Quartz has no CMYK
+    /// bitmap context with alpha, so flattening one must not reuse its colour space.
+    func testFlattensGrayAndCMYKImages() throws {
+        for (name, space) in [("gray", CGColorSpaceCreateDeviceGray()), ("CMYK", CGColorSpaceCreateDeviceCMYK())] {
+            let ctx = try XCTUnwrap(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                              bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            ctx.setFillColor(CGColor(gray: 0.5, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 40, height: 20))
+            let image = try XCTUnwrap(ctx.makeImage())
+            let renderer = AnnotationRenderer(baseImage: image, scale: 1)
+            var state = EditorState()
+            state.annotations = [Annotation(kind: .rectangle, points: [CGPoint(x: 2, y: 2), CGPoint(x: 20, y: 10)], color: .hotPink, thickness: 2)]
+            XCTAssertNotNil(renderer.flatten(state), "a \(name) image can't be flattened, so its editor can never save")
+        }
+    }
+
     func testPNGCarriesDPIForScale() throws {
         let data = try XCTUnwrap(PNGWriter.data(for: makeImage(width: 20, height: 10), scale: 2))
         let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))

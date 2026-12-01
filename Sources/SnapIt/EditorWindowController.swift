@@ -217,7 +217,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     /// Before the app quits: writes unsaved changes now, on this thread. Nil if there was nothing to write.
     func commitNow() -> Output.WriteResult? {
         canvas.finishInteractions()
-        guard model.hasUnsavedChanges, let image = renderer.flatten(model.state) else { return nil }
+        guard model.hasUnsavedChanges else { return nil }
+        guard let image = renderer.flatten(model.state) else {
+            Log.info("Couldn't draw \(fileURL.lastPathComponent) to save it before quitting")
+            return nil
+        }
         let result = Output.writeNow(image, scale: scale, to: fileURL)
         if result.saved { model.markSaved() }
         return result

@@ -90,7 +90,8 @@ public final class AnnotationRenderer {
         let visible = state.crop ?? imageBounds
         let width = Int((visible.width * scale).rounded()), height = Int((visible.height * scale).rounded())
         guard width > 0, height > 0 else { return nil }
-        let space = baseImage.colorSpace.flatMap { $0.supportsOutput ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        // Keep an RGB or gray image's own colour space. Quartz has no CMYK bitmap context with alpha, so those draw into sRGB.
+        let space = baseImage.colorSpace.flatMap { [.rgb, .monochrome].contains($0.model) && $0.supportsOutput ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
         guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.translateBy(x: 0, y: CGFloat(height))

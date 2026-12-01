@@ -46,20 +46,24 @@ final class RecordingSession {
 
     /// Puts up the outline, the panel and the overlay, then starts recording `localRect` (display points, top-left origin).
     static func start(capture: DisplayCapture, localRect: CGRect, folder: URL, settings: SnapItSettings,
-                      capturer: ScreenCapturer, onStop: @escaping () -> Void) async throws -> RecordingSession {
+                      capturer: ScreenCapturer, onStop: @escaping @MainActor (_ trigger: String) -> Void) async throws -> RecordingSession {
         let mapping = capture.mapping
         let topLeft = mapping.globalPoint(fromLocal: localRect.origin)
         let region = CGRect(x: topLeft.x, y: topLeft.y - localRect.height, width: localRect.width, height: localRect.height)
         let pixelSize = mapping.pixelRect(fromLocal: localRect).size
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        let chrome = RecordingChrome(region: region, screen: capture.screen, onStop: onStop)
+        let chrome = RecordingChrome(region: region, screen: capture.screen) { onStop("Stop button") }
         let visualizer = InputVisualizer(region: region, showClicks: settings.showClicks, showKeys: settings.showKeys)
         chrome.show()
         do {
             let filter = try await capturer.recordingFilter(for: capture.screen, excludingWindowNumbers: chrome.windowNumbers)
+            // A display unplugged or permission revoked mid-recording ends the stream: stop as if Stop was pressed,
+            // so the video keeps what was recorded instead of a frozen frame that runs on until Stop.
             let recorder = try ScreenRecorder(filter: filter, sourceRect: localRect, pixelSize: pixelSize,
-                                              url: RecordingNaming.videoURL(inFolder: folder))
+                                              url: RecordingNaming.videoURL(inFolder: folder)) { _ in
+                Task { @MainActor in onStop("recording error") }
+            }
             try await recorder.start()
             visualizer.start()
             let session = RecordingSession(folder: folder, screen: capture.screen, pointSize: localRect.size,

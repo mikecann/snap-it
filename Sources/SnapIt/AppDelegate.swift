@@ -20,6 +20,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recordingBusy = false
     private var overlay: OverlayController?
     private var capturing = false
+    /// Set while an area capture is grabbing the displays: true when the hotkey came again meanwhile,
+    /// so the crosshair flips mode as soon as it's up (Print twice records, even on a slow capture).
+    private var flipWhenShown: Bool?
     private var reservedPaths: Set<String> = []
     private var permissionAlertShown: Date?
     private var previousApp: NSRunningApplication?
@@ -302,19 +305,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             overlay.toggleMode()
             return
         }
+        if flipWhenShown != nil {
+            flipWhenShown?.toggle()
+            return
+        }
         guard !capturing, !recordingBusy else { return }
         capturing = true
+        flipWhenShown = false
         let start = CACurrentMediaTime()
         rememberFrontmostApp()
         Task {
             do {
                 let captures = try await capturer.captureAllDisplays()
                 let captured = Log.ms(since: start)
+                let flip = flipWhenShown == true
+                flipWhenShown = nil
                 let overlay = OverlayController(captures: captures, mode: mode) { selection in
                     self.overlayFinished(selection, mouseUp: CACurrentMediaTime())
                 }
                 self.overlay = overlay
                 overlay.show()
+                if flip { overlay.toggleMode() }
                 let shown = Log.ms(since: start)
                 DispatchQueue.main.async {
                     let sizes = captures.map { "\($0.image.width)×\($0.image.height)@\(String(format: "%g", $0.scale))x" }.joined(separator: ", ")
@@ -322,6 +333,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             } catch {
                 capturing = false
+                flipWhenShown = nil
+                NSSound.beep()
                 handleCaptureError(error)
             }
         }
@@ -358,6 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Log.info("Full screen capture (\(trigger)): \(capture.image.width)×\(capture.image.height) in \(Log.ms(since: start))")
                 afterCapture(image: capture.image, scale: capture.scale, screen: capture.screen, start: start, label: "hotkey")
             } catch {
+                NSSound.beep()
                 handleCaptureError(error)
             }
         }
@@ -404,8 +418,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task {
             do {
                 let session = try await RecordingSession.start(capture: selection.capture, localRect: selection.localRect, folder: folder,
-                                                               settings: settings, capturer: capturer) { [weak self] in
-                    self?.stopRecording(trigger: "Stop button")
+                                                               settings: settings, capturer: capturer) { [weak self] trigger in
+                    self?.stopRecording(trigger: trigger)
                 }
                 session.onTick = { [weak self] elapsed in
                     let seconds = Int(elapsed)
@@ -442,6 +456,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 await RecordingNotes.write(for: finished)
             } catch {
                 Log.info("Recording failed: \(error)")
+                // Nothing was written, so don't leave an empty folder behind in the screenshots folder.
+                if (try? FileManager.default.contentsOfDirectory(atPath: session.folder.path))?.isEmpty == true {
+                    try? FileManager.default.removeItem(at: session.folder)
+                }
                 NSSound.beep()
             }
         }
