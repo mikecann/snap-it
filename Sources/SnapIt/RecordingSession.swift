@@ -33,6 +33,11 @@ final class RecordingSession {
     private var ticker: Timer?
     /// Called about twice a second with the time so far.
     var onTick: ((TimeInterval) -> Void)?
+    private var startFailure: StartFailure?
+    /// The stream or file failed before the caller had the session, so its stop request went nowhere.
+    var failedWhileStarting: Bool { startFailure?.failed == true }
+
+    @MainActor private final class StartFailure { var failed = false }
 
     private init(folder: URL, screen: NSScreen, pointSize: CGSize, recorder: ScreenRecorder, visualizer: InputVisualizer, chrome: RecordingChrome) {
         self.folder = folder
@@ -60,14 +65,19 @@ final class RecordingSession {
             let filter = try await capturer.recordingFilter(for: capture.screen, excludingWindowNumbers: chrome.windowNumbers)
             // A display unplugged or permission revoked mid-recording ends the stream: stop as if Stop was pressed,
             // so the video keeps what was recorded instead of a frozen frame that runs on until Stop.
+            let failure = StartFailure()
             let recorder = try ScreenRecorder(filter: filter, sourceRect: localRect, pixelSize: pixelSize,
                                               url: RecordingNaming.videoURL(inFolder: folder)) { _ in
-                Task { @MainActor in onStop("recording error") }
+                Task { @MainActor in
+                    failure.failed = true
+                    onStop("recording error")
+                }
             }
             try await recorder.start()
             visualizer.start()
             let session = RecordingSession(folder: folder, screen: capture.screen, pointSize: localRect.size,
                                            recorder: recorder, visualizer: visualizer, chrome: chrome)
+            session.startFailure = failure
             session.startTicking()
             Log.info("Recording \(Int(localRect.width))×\(Int(localRect.height)) pt at \(Int(recorder.outputSize.width))×\(Int(recorder.outputSize.height)) px "
                      + "(clicks \(settings.showClicks ? "on" : "off"), keys \(visualizer.keysRecorded ? "on" : settings.showKeys ? "unavailable" : "off"))")

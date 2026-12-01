@@ -334,7 +334,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } catch {
                 capturing = false
                 flipWhenShown = nil
-                NSSound.beep()
                 handleCaptureError(error)
             }
         }
@@ -371,7 +370,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Log.info("Full screen capture (\(trigger)): \(capture.image.width)×\(capture.image.height) in \(Log.ms(since: start))")
                 afterCapture(image: capture.image, scale: capture.scale, screen: capture.screen, start: start, label: "hotkey")
             } catch {
-                NSSound.beep()
                 handleCaptureError(error)
             }
         }
@@ -429,10 +427,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 recordingBusy = false
                 showRecordingStatus(true)
                 Log.info("Recording started \(Log.ms(since: start)) after mouse-up")
+                if session.failedWhileStarting { stopRecording(trigger: "recording error") }
             } catch {
                 recordingBusy = false
                 try? FileManager.default.removeItem(at: folder)
-                NSSound.beep()
                 handleCaptureError(error)
             }
         }
@@ -455,7 +453,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Log.info("Video editor visible \(Log.ms(since: start)) after stopping")
                 await RecordingNotes.write(for: finished)
             } catch {
-                Log.info("Recording failed: \(error)")
+                Log.info("Recording to \(session.folder.path) failed: \(error)")
                 // Nothing was written, so don't leave an empty folder behind in the screenshots folder.
                 if (try? FileManager.default.contentsOfDirectory(atPath: session.folder.path))?.isEmpty == true {
                     try? FileManager.default.removeItem(at: session.folder)
@@ -499,9 +497,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// A beep, or the permission alert when that's the reason, so a failed capture is never silent.
     private func handleCaptureError(_ error: Error) {
         Log.info("Capture failed: \(error)")
-        guard ScreenCapturer.isPermissionError(error) else { return }
+        guard ScreenCapturer.isPermissionError(error) else { return NSSound.beep() }
         showPermissionAlert()
     }
 

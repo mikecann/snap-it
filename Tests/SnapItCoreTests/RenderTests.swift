@@ -144,7 +144,7 @@ final class RenderTests: XCTestCase {
     }
 
     /// Opened files can be grayscale (optimised PNGs) or CMYK (print JPEGs). Quartz has no CMYK
-    /// bitmap context with alpha, so flattening one must not reuse its colour space.
+    /// bitmap context with alpha, and a gray one would turn a pink arrow gray, so both draw in RGB.
     func testFlattensGrayAndCMYKImages() throws {
         for (name, space) in [("gray", CGColorSpaceCreateDeviceGray()), ("CMYK", CGColorSpaceCreateDeviceCMYK())] {
             let ctx = try XCTUnwrap(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: space,
@@ -154,7 +154,10 @@ final class RenderTests: XCTestCase {
             let renderer = AnnotationRenderer(baseImage: image, scale: 1)
             var state = EditorState()
             state.annotations = [Annotation(kind: .rectangle, points: [CGPoint(x: 2, y: 2), CGPoint(x: 20, y: 10)], color: .hotPink, thickness: 2)]
-            XCTAssertNotNil(renderer.flatten(state), "a \(name) image can't be flattened, so its editor can never save")
+            let flat = try XCTUnwrap(renderer.flatten(state), "a \(name) image can't be flattened, so its editor can never save")
+            let pixels = Pixels(flat)
+            let pink = (0..<pixels.height).contains { y in (0..<pixels.width).contains { x in pixels[x, y].0 - pixels[x, y].1 > 80 } }
+            XCTAssertTrue(pink, "the pink rectangle came out gray when saving a \(name) image")
         }
     }
 

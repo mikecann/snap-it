@@ -92,6 +92,11 @@ final class ScreenRecorder: NSObject, SCStreamOutput, @unchecked Sendable {
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, !stopping, sampleBuffer.isValid, Self.isCompleteFrame(sampleBuffer) else { return }
+        // A writer that has failed (a full disk, an encoder error) takes no more calls: AVFoundation raises.
+        guard writer.status == .writing else {
+            if writer.status == .failed { writerFailed() }
+            return
+        }
         let time = sampleBuffer.presentationTimeStamp
         if firstTime == nil {
             firstTime = time
@@ -101,9 +106,15 @@ final class ScreenRecorder: NSObject, SCStreamOutput, @unchecked Sendable {
         if input.append(sampleBuffer) {
             frames += 1
         } else if writer.status == .failed {
-            Log.info("Recording file write failed: \(writer.error?.localizedDescription ?? "unknown error")")
-            report(writer.error ?? RecorderError.cannotWrite("the writer failed"))
+            writerFailed()
         }
+    }
+
+    /// On `queue`.
+    private func writerFailed() {
+        guard !reportedError else { return }
+        Log.info("Recording file write failed: \(writer.error?.localizedDescription ?? "unknown error")")
+        report(writer.error ?? RecorderError.cannotWrite("the writer failed"))
     }
 
     private func streamStopped(_ error: Error) {
@@ -142,6 +153,11 @@ final class ScreenRecorder: NSObject, SCStreamOutput, @unchecked Sendable {
         return try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 self.stopping = true
+                guard self.writer.status == .writing else {
+                    // Failed while recording: ending or finishing a failed writer raises, so just say why.
+                    continuation.resume(throwing: RecorderError.cannotWrite(self.writer.error?.localizedDescription ?? "the writer failed"))
+                    return
+                }
                 guard let first = self.firstTime else {
                     self.writer.cancelWriting()
                     continuation.resume(throwing: self.streamError ?? RecorderError.noFrames)
