@@ -61,6 +61,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         terminationSignal = source
     }
 
+    /// ⌘Q from an editor. Closing commits unsaved changes, the same as the close button.
+    @objc func closeAllEditors(_ sender: Any?) {
+        Log.info("⌘Q closed \(editors.count + videoEditors.count) editor windows; Snap It keeps running")
+        for editor in editors { editor.window?.performClose(nil) }
+        for editor in videoEditors { editor.window?.performClose(nil) }
+    }
+
     /// AppKit doesn't ask windows before quitting, so commit every editor with unsaved changes here, synchronously.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // Finish the video first, so quitting mid-recording still leaves a file that plays.
@@ -528,7 +535,8 @@ enum MainMenu {
         let main = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu(title: "Snap It")
-        appMenu.addItem(withTitle: "Quit Snap It", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        // ⌘Q in an editor only closes editors: quitting would drop the hotkeys. Quit lives in the menu bar item.
+        appMenu.addItem(withTitle: "Close Snap It Windows", action: #selector(AppDelegate.closeAllEditors(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
 

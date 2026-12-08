@@ -119,7 +119,7 @@ tail -f ~/Library/Logs/snap-it.log
 
 It says whether each hotkey registered, and how long each capture took.
 
-If nothing happens when you press ⌘⇧4, something else probably has the shortcut. Quit CleanShot X, check **System Settings > Keyboard > Keyboard Shortcuts > Screenshots**, then run `bash restart.sh`.
+If nothing happens when you press ⌘⇧4, something else probably has the shortcut. Quit CleanShot X, check **System Settings > Keyboard > Keyboard Shortcuts > Screenshots**, then run `bash restart.sh`. Also check Snap It is still in the menu bar: if it was quit, open it again from `~/Applications`.
 
 If keys don't show in recordings, open the menu bar menu: it says **(needs Input Monitoring)** next to Show Keys when Snap It doesn't have the permission, and picking it takes you to the right page in System Settings. Turn on Snap It there and record again.
 

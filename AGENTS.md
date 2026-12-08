@@ -9,6 +9,7 @@ Snap It is a native macOS 14+ menu bar app for screenshots and quick annotation,
 - After any app change, run `restart.sh` and tail the log to confirm a clean start. In headless CI or sandboxes without permissions, run the tests and say that a live check is still needed.
 - Speed is a feature. Capture each display once and crop from the frozen image. Never request per-window images. Keep the timing lines in the log.
 - Never lose an annotation. Closing an editor with unsaved changes saves and copies them, with no prompt. Quitting (including SIGTERM from `restart.sh`) commits every unsaved editor first. A document only counts as saved once its write succeeds; a failed write puts the image on the clipboard and keeps the editor open.
+- ⌘Q in an editor closes the editors, not the app, so the hotkeys stay alive. Only the menu bar item's Quit (or SIGTERM) quits.
 - Keep `com.mikerosoft.snap-it` and its designated signing requirement stable so the Screen Recording and Input Monitoring grants survive rebuilds.
 - Recordings are mostly for showing an agent what Mike did, so clicks and keys are on by default, and every recording gets `frames/` and `summary.md` beside the video. Keep those in step with the video, including after a trim.
 - Setup must be safe to repeat. Preserve unrelated apps, LaunchAgents, screenshots and logs. The only LaunchAgent `restart.sh` touches is the old Python daemon's `com.mikerosoft.snap-it.plist`, which it removes.
